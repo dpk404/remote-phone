@@ -867,7 +867,8 @@ class PhoneConnection {
       const u = escapeHtml(this.certUrl);
       setHint('Could not open <code>' + escapeHtml(this.url) + '</code>.<br><br>' +
         'The phone uses a self-signed certificate. Open <a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>, ' +
-        'accept the warning (Advanced → Proceed), close that tab and press <b>Connect</b> again.<br><br>' +
+        'accept the warning (Advanced → Proceed), close that tab and press <b>Connect</b> again. ' +
+        'That tab then shows "404 WebSocket Upgrade Failure", which is expected: the certificate is accepted.<br><br>' +
         'Also check that mirroring is started on the phone and both devices are on the same network.');
       setStatus('Could not connect', 'err');
       this.wantConnected = false;
