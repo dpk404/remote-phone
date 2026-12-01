@@ -1,5 +1,6 @@
 package com.remotephone
 
+import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,6 +9,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -118,10 +121,11 @@ class ScreenCaptureService : Service() {
     private var videoThread: Thread? = null
 
     // Audio
-    private var audioRecord: AudioRecord? = null
+    @Volatile private var audioRecord: AudioRecord? = null  // exists only while audio is on
     private var audioThread: Thread? = null
     private var audioEnabled = false
-    private var audioAvailable = false
+    // Tells clients the phone can mirror audio at all; the record audio permission is checked when audio turns on
+    private val audioAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     private var savedMusicVolume = 0
 
     // Network
@@ -183,12 +187,32 @@ class ScreenCaptureService : Service() {
         return START_NOT_STICKY
     }
 
+    // Android 11+ only lets a background service record when its foreground type includes microphone,
+    // and Android 14 refuses that type without the permission, so it is added only once granted
+    private fun startForegroundTyped() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, buildNotification())
+            return
+        }
+        var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(), type)
+        } catch (e: Exception) {  // e.g. microphone type refused while in the background on 14
+            Log.w(TAG, "Foreground type $type refused, keeping screen capture only", e)
+            startForeground(NOTIFICATION_ID, buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        }
+    }
+
     private fun startCapture(resultCode: Int, data: Intent) {
         if (isRunning) return
 
         // Create notification channel and start foreground
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
+        startForegroundTyped()
 
         // Get MediaProjection
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -215,11 +239,6 @@ class ScreenCaptureService : Service() {
         inputSurface = surface
 
         virtualDisplay = createDisplay(surface)
-
-        // Setup audio capture (Android 10+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            audioAvailable = setupAudioCapture()
-        }
 
         // Start WebSocket server
         webSocketServer = MirrorWebSocketServer(
@@ -474,81 +493,100 @@ class ScreenCaptureService : Service() {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun setupAudioCapture(): Boolean {
-        return try {
-            val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection!!)
-                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                .build()
+    private fun createAudioRecord(): AudioRecord {
+        val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection!!)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .build()
 
-            val audioFormat = AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(44100)
-                .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-                .build()
+        val audioFormat = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(44100)
+            .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+            .build()
 
-            val bufferSize = AudioRecord.getMinBufferSize(
-                44100, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT
-            ).coerceAtLeast(16384)
+        val bufferSize = AudioRecord.getMinBufferSize(
+            44100, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(16384)
 
-            audioRecord = AudioRecord.Builder()
-                .setAudioPlaybackCaptureConfig(captureConfig)
-                .setAudioFormat(audioFormat)
-                .setBufferSizeInBytes(bufferSize)
-                .build()
-
-            Log.i(TAG, "Audio capture setup successful")
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Audio capture setup failed", e)
-            false
-        }
+        return AudioRecord.Builder()
+            .setAudioPlaybackCaptureConfig(captureConfig)
+            .setAudioFormat(audioFormat)
+            .setBufferSizeInBytes(bufferSize)
+            .build()
     }
 
-    // From the phone's switch on the main thread and from a client's toggle_audio on the server's
+    // From the phone's switch on the main thread and from a client's toggle_audio on the server's.
+    // Never throws: a failed start ends with audio off and the media volume as it was.
     @Synchronized
     fun setAudioEnabled(enabled: Boolean) {
-        if (!audioAvailable || (enabled && !isRunning)) return
+        if (enabled && !isRunning) return
         val was = audioEnabled
 
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        if (enabled && !audioEnabled) {
-            audioEnabled = true
-            // Mute phone speakers so audio only plays on the Linux client
-            savedMusicVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
-            audioRecord?.startRecording()
-            audioThread = Thread({ readAudioCapture() }, "AudioThread").apply { start() }
-            Log.i(TAG, "Audio streaming enabled, phone speakers muted")
-        } else if (!enabled && audioEnabled) {
-            audioEnabled = false
-            try { audioRecord?.stop() } catch (_: Exception) {}
-            // Restore phone speaker volume
-            if (savedMusicVolume > 0) {
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVolume, 0)
+        if (enabled && !audioEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                Log.w(TAG, "Audio not started: the record audio permission is not granted")
+            } else try {
+                startForegroundTyped()  // permission may have been granted after Start
+                val record = createAudioRecord()
+                audioRecord = record
+                record.startRecording()
+                check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "AudioRecord did not start recording" }
+                savedMusicVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                audioEnabled = true
+                audioThread = Thread({ readAudioCapture(record) }, "AudioThread").apply { start() }
+                // Mute phone speakers so audio only plays on the computer
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+                Log.i(TAG, "Audio streaming enabled, phone speakers muted")
+            } catch (e: Exception) {
+                Log.e(TAG, "Audio capture failed to start, audio stays off", e)
+                stopAudio(audioManager)
             }
+        } else if (!enabled && audioEnabled) {
+            stopAudio(audioManager)
             Log.i(TAG, "Audio streaming disabled, phone speakers restored")
         }
         if (audioEnabled != was) {
             webSocketServer?.setAudio(audioEnabled)
             mainHandler.post(publishClients)  // the phone's switch follows
+        } else if (enabled && !audioEnabled) {
+            webSocketServer?.setAudio(false)  // refused, so the asking client's button goes back off
         }
     }
 
-    private fun readAudioCapture() {
+    /** Ends a running or half-started capture and restores the media volume if it was muted. */
+    private fun stopAudio(audioManager: AudioManager) {
+        val record = audioRecord
+        audioRecord = null  // the reader loop exits on this
+        try { record?.stop() } catch (_: Exception) {}
+        try { audioThread?.join(500) } catch (_: InterruptedException) {}
+        try { record?.release() } catch (e: Exception) { Log.e(TAG, "Error releasing audio", e) }
+        if (audioEnabled && savedMusicVolume > 0) {
+            try {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVolume, 0)
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not restore the media volume", e)
+            }
+        }
+        audioEnabled = false
+        audioThread = null
+    }
+
+    private fun readAudioCapture(record: AudioRecord) {
         val buffer = ByteArray(16384) // ~93ms at 44100Hz stereo 16-bit
 
-        while (audioEnabled && isRunning) {
+        while (audioRecord === record && isRunning) {
             try {
-                val bytesRead = audioRecord?.read(buffer, 0, buffer.size) ?: -1
+                val bytesRead = record.read(buffer, 0, buffer.size)
                 if (bytesRead > 0) {
                     val timestamp = (System.nanoTime() / 1_000_000).toInt()
                     sendFrame(FRAME_AUDIO_DATA, timestamp, buffer.copyOf(bytesRead))
                 }
             } catch (e: Exception) {
-                if (audioEnabled) Log.e(TAG, "Audio capture error", e)
+                if (audioRecord === record) Log.e(TAG, "Audio capture error", e)
             }
         }
     }
@@ -566,7 +604,7 @@ class ScreenCaptureService : Service() {
         isRunning = false
         mainHandler.post { onClientsChanged?.invoke(null) }
 
-        // Restore phone volume if audio was streaming
+        // Restores the phone volume and releases the recorder if audio was streaming
         try { setAudioEnabled(false) } catch (_: Exception) {}
 
         // Stop threads
@@ -581,14 +619,6 @@ class ScreenCaptureService : Service() {
             inputSurface?.release()
         } catch (e: Exception) {
             Log.e(TAG, "Error releasing video encoder", e)
-        }
-
-        // Release audio
-        try {
-            audioRecord?.stop()
-            audioRecord?.release()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error releasing audio", e)
         }
 
         // Stop MediaProjection
@@ -617,7 +647,6 @@ class ScreenCaptureService : Service() {
         virtualDisplay = null
         videoEncoder = null
         inputSurface = null
-        audioRecord = null
         mediaProjection = null
         webSocketServer = null
 

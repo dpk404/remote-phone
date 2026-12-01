@@ -97,8 +97,11 @@ async def session(ws, fp):
             print("<-", m, flush=True)
             try:
                 c = json.loads(m)
+                # MOCK_REFUSE_AUDIO=1 acts like a phone where audio was never allowed
+                if c.get("type") == "toggle_audio" and c.get("enabled") is True and os.environ.get("MOCK_REFUSE_AUDIO"):
+                    await ws.send(json.dumps({"type": "audio", "enabled": False}))
                 # like the phone: only a real change is applied and announced
-                if c.get("type") == "toggle_audio" and (c.get("enabled") is True) != audio_on:
+                elif c.get("type") == "toggle_audio" and (c.get("enabled") is True) != audio_on:
                     audio_on = not audio_on
                     await ws.send(json.dumps({"type": "audio", "enabled": audio_on}))
                 if c.get("type") == "copy": await ws.send(json.dumps({"type": "clipboard", "content": "hola desde el móvil"}))

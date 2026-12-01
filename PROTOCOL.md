@@ -26,7 +26,7 @@ Communication uses WebSocket over TLS on port **8765**. The phone serves a self-
 | `approval` (phone) | `state` (`pending` or `granted`), `secret` when granted after asking |
 | `challenge` (phone) | `nonce` |
 | `clipboard` (phone) | `content` |
-| `audio` (phone) | `enabled`. Sent when the state changes on either side, and to a newly allowed client when audio is on |
+| `audio` (phone) | `enabled`. Sent when the state changes on either side, and to a newly allowed client when audio is on. A `toggle_audio` the phone refuses, such as when the record audio permission is missing, is answered with `enabled` false |
 | `control` (phone) | `enabled`. Sent when the phone's accessibility service stops or starts, and to a newly allowed client when it is off. Clients assume control is available until told otherwise; the phone drops input while it is off |
 
 Positions are in pixels of the picture the client receives: the `screenWidth` and `screenHeight` of the latest `info`. The phone scales them to its real screen.

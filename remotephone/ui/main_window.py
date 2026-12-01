@@ -6,6 +6,7 @@ Displays the mirrored phone screen and captures input for remote control.
 import html
 import json
 import threading
+import time
 import urllib.request
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -291,6 +292,8 @@ class MainWindow(QMainWindow):
         self.frame_count = 0  # decoded frames since the last FPS tick
         self._resolution = ""
         self._control_off = False  # the phone drops input until it says control is back
+        self._audio_asked = False  # an "on" request waits for the phone's next audio state
+        self._notice_until = 0.0  # fps ticks leave a transient notice in the stats strip until then
         self._landscape = False  # shape the window was last fitted to; starts portrait
 
         self._setup_ui()
@@ -744,6 +747,7 @@ class MainWindow(QMainWindow):
         QSettings().setValue("last_ip", self.ip_input.text().strip())
         self.frame_count = 0
         self._control_off = False
+        self._notice_until = 0.0
         self._set_status("Connected, waiting for the phone...", AMBER)
         self.decoder.start()
 
@@ -752,6 +756,8 @@ class MainWindow(QMainWindow):
         self.connected = False
         self.frame_count = 0
         self._control_off = False
+        self._audio_asked = False
+        self._notice_until = 0.0
         self.decoder.stop()
         self.audio_player.stop()
         self.input_handler.reset()
@@ -818,7 +824,11 @@ class MainWindow(QMainWindow):
     def _on_clipboard_received(self, content: str):
         QApplication.clipboard().setText(content)
         if not self._control_off:
-            self.stats_label.setText(f"Copied to clipboard ({len(content)} chars)")
+            self._show_notice(f"Copied to clipboard ({len(content)} chars)")
+
+    def _show_notice(self, text: str):
+        self.stats_label.setText(text)
+        self._notice_until = time.monotonic() + 5
 
     def _on_error(self, error: str):
         self._set_status(error, RED)
@@ -907,7 +917,7 @@ class MainWindow(QMainWindow):
 
     def _update_fps(self):
         if self.connected:
-            if not self._control_off:
+            if not self._control_off and time.monotonic() >= self._notice_until:
                 self.stats_label.setText(f"{self._resolution} · {self.frame_count} fps")
             self.frame_count = 0
 
@@ -958,6 +968,7 @@ class MainWindow(QMainWindow):
         if not self.connected:
             return
         self._send_command({"type": "toggle_audio", "enabled": checked})
+        self._audio_asked = checked
         if checked:
             self.audio_player.start()
         else:
@@ -965,6 +976,10 @@ class MainWindow(QMainWindow):
 
     def _on_audio_state(self, enabled: bool):
         """Follow the phone's own audio switch without echoing a toggle_audio back."""
+        asked, self._audio_asked = self._audio_asked, False
+        # the phone refuses audio until it is allowed there once
+        if asked and not enabled and not self._control_off:
+            self._show_notice("Turn on Mirror audio too in the phone app to allow audio")
         if self.audio_btn.isChecked() == enabled:
             return
         self.audio_btn.blockSignals(True)

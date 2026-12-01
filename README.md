@@ -122,6 +122,10 @@ Copy and cut reach the desktop clipboard on Android 13+. On Android 10 to 12 tha
 
 Click the speaker button above the picture in the desktop client, or switch on **Mirror audio too** in the phone app; each side follows the other. The phone speaker is muted while audio is streamed. Requires Android 10+, and `libportaudio2` on Linux.
 
+The first time, turn it on in the phone app: Android asks for the record audio permission there, which it requires for capturing the phone's own sound. The microphone is never recorded. Until the permission is given, the client's speaker button switches back off.
+
+Android only hands over the sound of apps that allow it. Calls, and apps that opt out of capture, stay silent on the computer.
+
 ---
 
 ## Protocol

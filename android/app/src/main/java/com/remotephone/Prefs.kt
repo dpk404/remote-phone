@@ -9,10 +9,12 @@ object Prefs {
     const val REMEMBER = "remember_clients"   // Allow also remembers the computer for later sessions
     const val MULTIPLE = "allow_multiple"     // more than one computer at a time
     private const val REMEMBERED = "remembered_computers"  // JSON object: client id to display name
+    const val AUDIO = "mirror_audio"          // the owner's "Mirror audio too" choice on the main screen
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun ask(ctx: Context) = prefs(ctx).getBoolean(ASK, true)
+    fun audio(ctx: Context) = prefs(ctx).getBoolean(AUDIO, false)
     fun remember(ctx: Context) = prefs(ctx).getBoolean(REMEMBER, false)
     fun multiple(ctx: Context) = prefs(ctx).getBoolean(MULTIPLE, false)
     fun set(ctx: Context, key: String, value: Boolean) = prefs(ctx).edit().putBoolean(key, value).apply()

@@ -2,6 +2,7 @@ package com.remotephone
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.media.projection.MediaProjectionManager
@@ -59,6 +60,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var audioDenied = false
+    private var startAfterAudioPermission = false
+    private val audioPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        audioDenied = !granted
+        chooseAudio(granted)
+        if (startAfterAudioPermission) {
+            startAfterAudioPermission = false
+            requestScreenCapture()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -82,13 +96,17 @@ class MainActivity : ComponentActivity() {
             "Port ${ScreenCaptureService.WS_PORT} \u00B7 type it on the computer, or let the desktop client find it"
 
         startButton.setOnClickListener {
-            if (!isStreaming) requestScreenCapture() else stopScreenCapture()
+            when {
+                isStreaming -> stopScreenCapture()
+                audioToggle.isChecked && !hasAudioPermission() -> askAudioPermission(thenStart = true)
+                else -> requestScreenCapture()
+            }
         }
 
         // On while idle means "start with audio"; while mirroring it shows the real state
         audioToggle.setOnCheckedChangeListener { _, isChecked ->
-            ScreenCaptureService.toggleAudio(isChecked)
-            if (isStreaming) audioToggle.isChecked = ScreenCaptureService.audioEnabled()
+            if (settingAudio) return@setOnCheckedChangeListener
+            if (isChecked && !hasAudioPermission()) askAudioPermission(thenStart = false) else chooseAudio(isChecked)
         }
         // Audio only available on Android 10+
         audioToggle.isEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
@@ -183,7 +201,7 @@ class MainActivity : ComponentActivity() {
         findViewById<View>(R.id.connectCard).visibility = if (n == 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.addressCard).visibility = if (n == 0) View.GONE else View.VISIBLE
         findViewById<View>(R.id.setupCard).visibility = if (setupDone) View.GONE else View.VISIBLE
-        audioToggle.isChecked = ScreenCaptureService.audioEnabled()
+        showAudio(ScreenCaptureService.audioEnabled())
         showAudioSubtext()
         showRequest()
 
@@ -192,8 +210,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showIdle() {
-        if (isStreaming) audioToggle.isChecked = false  // audio ended with the session
         isStreaming = false
+        showAudio(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Prefs.audio(this))
         statusText.text = "Not mirroring"
         statusText.setTextColor(getColor(R.color.text_muted))
         statusDot.backgroundTintList = getColorStateList(R.color.dot_idle)
@@ -215,9 +233,43 @@ class MainActivity : ComponentActivity() {
     private fun showAudioSubtext() {
         audioSubtext.text = when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> "Requires Android 10+"
+            !hasAudioPermission() -> when {
+                !audioDenied -> "Android asks for the record audio permission. Only the phone's own sound is sent, never the microphone."
+                // Android no longer shows the prompt once the user has said no twice
+                shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO) ->
+                    "Needs the record audio permission. Only the phone's own sound is sent, never the microphone."
+                else -> "Needs the record audio permission: allow it in Settings → Apps → RemotePhone → Permissions. Only the phone's own sound is sent."
+            }
             isStreaming -> "Phone speaker is quiet while on"
             else -> "Phone speaker goes quiet while on"
         }
+    }
+
+    private fun hasAudioPermission() =
+        checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private var settingAudio = false
+
+    /** Moves the switch without treating it as the user's choice. */
+    private fun showAudio(on: Boolean) {
+        settingAudio = true
+        audioToggle.isChecked = on
+        settingAudio = false
+    }
+
+    /** The user's own choice: saved for the next session and applied to this one. */
+    private fun chooseAudio(on: Boolean) {
+        Prefs.set(this, Prefs.AUDIO, on)
+        ScreenCaptureService.toggleAudio(on)
+        showAudio(if (isStreaming) ScreenCaptureService.audioEnabled() else on)
+        showAudioSubtext()
+    }
+
+    /** The switch stays off until Android's prompt is answered. */
+    private fun askAudioPermission(thenStart: Boolean) {
+        showAudio(false)
+        startAfterAudioPermission = thenStart
+        audioPermission.launch(android.Manifest.permission.RECORD_AUDIO)
     }
 
     private fun elapsed(since: Long): String {

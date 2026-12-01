@@ -636,6 +636,7 @@ class PhoneConnection {
     this.everOpened = false;
     this.granted = false;
     this.controlOff = false;
+    this.audioAsked = false; // an "on" request waits for the phone's next audio state
     this.delay = RECONNECT_BASE;
     this.attempt = 0;
     this.retryTimer = null;
@@ -761,7 +762,7 @@ class PhoneConnection {
           this.showConnected();
           setHint('Waiting for the first picture…');
           ui.stage.focus({ preventScroll: true });
-          if (ui.audio.checked) this.sendCommand({ type: 'toggle_audio', enabled: true });
+          if (ui.audio.checked) { this.sendCommand({ type: 'toggle_audio', enabled: true }); this.audioAsked = true; }
         }
         break;
       case 'challenge': {
@@ -787,7 +788,11 @@ class PhoneConnection {
         break;
       case 'audio': {
         // The phone's own switch, whichever side flipped it; an echo of our own toggle changes nothing
-        const on = msg.enabled === true;
+        const on = msg.enabled === true, asked = this.audioAsked;
+        this.audioAsked = false;
+        // The phone refuses audio until it is allowed there once
+        if (asked && !on && !this.controlOff) setStatus('Turn on Mirror audio too in the phone app to allow audio', 'err');
+        else if (asked) this.showConnected();
         if (on === ui.audio.checked) break;
         ui.audio.checked = on;
         if (!on) { this.audio.stop(); break; }
@@ -878,6 +883,7 @@ class PhoneConnection {
   onDisconnected() {
     this.granted = false;
     this.controlOff = false;
+    this.audioAsked = false;
     this.video?.reset();
     ui.audio.disabled = true;
     ui.audio.checked = false;
@@ -976,6 +982,7 @@ ui.audio.addEventListener('change', () => {
   // Starting the AudioContext inside this click satisfies the browser autoplay policy
   if (ui.audio.checked) conn.audio.start(); else conn.audio.stop();
   conn.sendCommand({ type: 'toggle_audio', enabled: ui.audio.checked });
+  conn.audioAsked = ui.audio.checked;
   ui.stage.focus({ preventScroll: true }); // keys go to the phone again, not to the checkbox
 });
 

@@ -122,6 +122,56 @@ w._update_fps()
 w._show_mirror()
 assert "Live" in w.live_pill.text() and w.stats_label.text() != off
 
+# only our own refused "on" request explains how to allow audio on the phone
+hint = "Turn on Mirror audio too in the phone app to allow audio"
+w.stats_label.setText("")
+w.audio_btn.setChecked(True)
+assert sent[-1] == {"type": "toggle_audio", "enabled": True}
+w._on_audio_state(False)
+assert not w.audio_btn.isChecked() and w.stats_label.text() == hint
+w.frame_count = 7
+w._update_fps()  # held for a few seconds, the counter still resets
+assert w.stats_label.text() == hint and w.frame_count == 0
+w._notice_until -= 5
+w._update_fps()
+assert w.stats_label.text().startswith("720 × 1520 ·")
+w._on_clipboard_received("hi")
+w._update_fps()
+assert w.stats_label.text() == "Copied to clipboard (2 chars)"
+w._notice_until -= 5
+w._update_fps()
+assert w.stats_label.text().startswith("720 × 1520 ·")
+w._on_clipboard_received("hi")
+w._on_control_state(False)  # control off replaces a held notice at once
+assert w.stats_label.text() == off
+w._on_control_state(True)
+w._on_disconnected(False)  # a new session's first stats are not held back
+w.connected = True
+w._update_fps()
+assert w.stats_label.text().startswith("720 × 1520 ·")
+w._on_audio_state(True)  # switched on at the phone
+w._on_audio_state(False)  # and off there again: no request was outstanding
+assert not w.audio_btn.isChecked() and w.stats_label.text() != hint
+w.audio_btn.setChecked(True)
+w._on_audio_state(True)  # accepted
+assert w.audio_btn.isChecked() and w.stats_label.text() != hint
+w._on_audio_state(False)
+assert not w.audio_btn.isChecked() and w.stats_label.text() != hint
+w.audio_btn.setChecked(True)
+w.audio_btn.setChecked(False)  # our own "off" confirmed
+w._on_audio_state(False)
+assert w.stats_label.text() != hint
+w._on_control_state(False)
+w.audio_btn.setChecked(True)
+w._on_audio_state(False)
+assert not w.audio_btn.isChecked() and w.stats_label.text() == off
+w._on_control_state(True)
+w.audio_btn.setChecked(True)
+w._on_disconnected(False)  # an unanswered request does not outlive the connection
+w.connected = True
+w._on_audio_state(False)
+assert w.stats_label.text() != hint
+
 assert main_window.is_newer("2.10.0", "2.9.1")
 assert not main_window.is_newer("2.1.0", "2.1.0") and not main_window.is_newer("2.0.9", "2.1.0")
 
