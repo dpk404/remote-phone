@@ -1,0 +1,4 @@
+- Fixed a crash when audio mirroring was turned on
+- "Mirror audio too" now asks for the record audio permission Android requires; only the phone's own sound is sent, never the microphone
+- Audio can be turned on from the computer while the app is in the background
+- The computer says so when the phone refuses audio
