@@ -8,20 +8,29 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import androidx.annotation.RequiresApi
 
 /** Starts or stops mirroring from Android's Quick Settings panel. */
-@RequiresApi(Build.VERSION_CODES.N)
 class MirrorTileService : TileService() {
     companion object {
         fun refresh(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
             try {
                 requestListeningState(context, ComponentName(context, MirrorTileService::class.java))
             } catch (_: Exception) {
                 // The tile may not have been added to the Quick Settings panel yet.
             }
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // After the process dies SystemUI rebinds the tile but shows its old state until asked to listen
+        refresh(this)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // SystemUI rebinds after a death only if it is bound, so stay bound while mirroring
+        if (ScreenCaptureService.isActive()) refresh(this)
     }
 
     override fun onStartListening() {
@@ -36,7 +45,8 @@ class MirrorTileService : TileService() {
             update(active = false)
             return
         }
-        if (isLocked) unlockAndRun { openStarter() } else openStarter()
+        // From 26 SystemUI (14+) or MirrorStartActivity asks for the unlock; an unlockAndRun callback is lost if the tile unbinds during the PIN
+        if (isLocked && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) unlockAndRun { openStarter() } else openStarter()
     }
 
     private fun openStarter() {
@@ -47,7 +57,7 @@ class MirrorTileService : TileService() {
             )
             startActivityAndCollapse(pendingIntent)
         } else {
-            @Suppress("DEPRECATION")
+            @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
             startActivityAndCollapse(intent)
         }
     }

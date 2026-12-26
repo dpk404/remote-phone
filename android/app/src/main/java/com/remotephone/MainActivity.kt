@@ -120,6 +120,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // A tile left On by a process that died unseen is corrected when the app is opened
+        MirrorTileService.refresh(this)
+
         // Request notification permission on Android 13+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
