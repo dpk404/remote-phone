@@ -1,6 +1,6 @@
 # RemotePhone protocol
 
-Communication uses WebSocket over TLS on port **8765**. The phone serves a self-signed certificate it generated once in its keystore. Desktop clients from 2.0 need the 2.0 phone app and vice versa.
+Communication uses WebSocket over TLS on port **8765**. The phone serves a self-signed certificate it generated once in its keystore, unless its owner imported one in Settings. Desktop clients from 2.0 need the 2.0 phone app and vice versa.
 
 - **Binary frames** start with a 9-byte big-endian header: type (1 byte), timestamp in milliseconds (4), payload size (4)
 - **Video:** H.264 NAL units. Type `0x00` is the SPS/PPS config, `0x01` a keyframe, `0x02` a delta frame

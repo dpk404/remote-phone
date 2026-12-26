@@ -27,6 +27,8 @@ No WebAssembly is needed. Video is decoded natively in one of two ways:
 2. Start mirroring on the phone and note its IP.
 3. **Once per browser:** open `https://<phone-ip>:8765` and accept the self-signed certificate warning
    (the page itself will then show an error; that is fine). The client shows this link if the first connection fails.
+   Skip this when the phone serves a certificate from a certificate authority your browser trusts
+   (see "Your own certificate" in the main README).
 4. Enter the IP, press **Connect**, tap **Allow** on the phone.
 
 Bookmarkable: `index.html?host=192.168.1.42&port=8765&connect=1` (add `&fp=<fingerprint>`, see below).

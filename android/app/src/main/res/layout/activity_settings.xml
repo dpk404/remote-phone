@@ -215,6 +215,58 @@
             style="@style/Label"
             android:layout_marginStart="4dp"
             android:layout_marginTop="18dp"
+            android:text="CERTIFICATE" />
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_marginTop="8dp"
+            android:showDividers="middle"
+            android:divider="@drawable/divider"
+            android:dividerPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="20dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
+
+                <LinearLayout
+                    style="@style/TextColumn"
+                    android:layout_marginStart="0dp">
+
+                    <TextView
+                        android:id="@+id/certName"
+                        style="@style/Title" />
+
+                    <TextView
+                        android:id="@+id/certDetail"
+                        style="@style/Body"
+                        android:layout_marginTop="2dp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/certButton"
+                    style="@style/RowAction" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/Body"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:text="A change applies the next time mirroring starts. Computers are then asked for once more." />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Label"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="18dp"
             android:text="ABOUT" />
 
         <LinearLayout

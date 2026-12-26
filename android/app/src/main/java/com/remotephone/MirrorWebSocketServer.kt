@@ -33,6 +33,9 @@ class MirrorWebSocketServer(
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // Read once: an import while mirroring changes the stored certificate, not the one being served
+    private val fingerprint = Tls.fingerprintHex(context)
+
     companion object {
         private const val TAG = "MirrorWSServer"
         private const val APPROVAL_TIMEOUT_MS = 60_000L
@@ -215,7 +218,7 @@ class MirrorWebSocketServer(
         val auth = synchronized(lock) { awaitingAuth.remove(conn) } ?: return
         val expected = Mac.getInstance("HmacSHA256").run {
             init(SecretKeySpec(auth.secret.toByteArray(), "HmacSHA256"))
-            doFinal("${auth.nonce}|${Tls.fingerprintHex()}".toByteArray())
+            doFinal("${auth.nonce}|$fingerprint".toByteArray())
         }.joinToString("") { "%02x".format(it) }
         if (MessageDigest.isEqual(expected.toByteArray(), mac.lowercase().toByteArray())) {
             grant(conn, auth.id, auth.name, null)

@@ -93,6 +93,19 @@ Every decision is made on the phone; the desktop never asks anything.
 - Settings also has **Ask before a computer connects** (on by default; off lets any computer on the network watch and control the phone) and **Allow several computers at once** (off by default).
 - While mirroring, the app's main screen lists every computer that is watching, each with a **Disconnect** button that also ends its approval for this session. **Stop mirroring** closes every connection.
 
+### Your own certificate
+
+The phone serves a certificate it made itself, so a browser asks you to accept it once. If you run your own certificate authority, the phone can serve a certificate from it instead:
+
+1. Issue a certificate whose subject alternative names include the address you type for the phone (its IP or a hostname; list every address it is reached at, one certificate can carry several), and export it with its private key as a PKCS#12 file (`.p12` or `.pfx`):
+   `openssl pkcs12 -export -inkey phone.key -in phone.pem -certfile ca.pem -out phone.p12`
+2. Copy the file to the phone. In the app's Settings, tap **Import** under Certificate and enter the file's password.
+3. Stop and start mirroring. Each computer is asked for once more, because its saved approval belongs to the old certificate, and the web client needs the new certificate's fingerprint.
+
+**Remove** goes back to the built-in certificate. The imported key stays in the app's private storage and is left out of backups. Delete the `.p12` file from the phone once it is imported, and keep the key private: whoever holds it can pose as the phone.
+
+Some phones (seen on Android 11 and on an Android 13 custom ROM) cannot read the encryption current OpenSSL writes. If the app says it cannot read the file, add `-keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1` to the export command.
+
 ### Controls
 
 | Input | Action |
@@ -130,7 +143,7 @@ Android only hands over the sound of apps that allow it. Calls, and apps that op
 
 ## Protocol
 
-WebSocket over TLS on port **8765**, with a self-signed certificate the phone keeps in its keystore. H.264 video and PCM audio go to the client, and JSON commands come back. The message formats, the handshake and the encoder settings are in [PROTOCOL.md](https://github.com/dpk404/remote-phone/blob/main/PROTOCOL.md).
+WebSocket over TLS on port **8765**, with a self-signed certificate the phone keeps in its keystore, or one you imported. H.264 video and PCM audio go to the client, and JSON commands come back. The message formats, the handshake and the encoder settings are in [PROTOCOL.md](https://github.com/dpk404/remote-phone/blob/main/PROTOCOL.md).
 
 ## Known Limitations
 

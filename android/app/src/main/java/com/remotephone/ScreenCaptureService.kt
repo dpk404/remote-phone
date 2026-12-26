@@ -256,7 +256,7 @@ class ScreenCaptureService : Service() {
             onBitrate = { setBitrate(it) }
         )
         // Everything, video included, travels inside TLS under the phone's own certificate
-        webSocketServer!!.setWebSocketFactory(DefaultSSLWebSocketServerFactory(Tls.serverContext()))
+        webSocketServer!!.setWebSocketFactory(DefaultSSLWebSocketServerFactory(Tls.serverContext(this)))
         // A quick stop and start must not fail on the previous socket still closing
         webSocketServer!!.isReuseAddr = true
         // The library leaves Nagle on, which holds the tail of a frame back until the client ACKs
