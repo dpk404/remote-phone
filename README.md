@@ -27,6 +27,7 @@ Unlike scrcpy (which requires ADB/USB debugging), RemotePhone works entirely ove
 - **Auto-discovery and auto-reconnect** on the local network
 - **Wake on input** and **landscape support** that turns the desktop window with the phone
 - **Browser client**: mirror and control from a static web page, nothing to install
+- **Quick Settings tile** that starts and stops mirroring without opening the app
 
 ## Architecture
 
@@ -81,6 +82,8 @@ A static browser client: mirroring, control, typing, clipboard and audio, withou
 2. **On your computer:** run the desktop client. It scans the network and connects if it finds one phone. With several, pick one from the list. If none shows up, enter the phone's IP (shown in the app) and click **Connect to address**; the last address is remembered
 3. **Back on the phone:** tap **Allow** on the connection request, which shows as a notification and as a card on the app's main screen. The picture shows up at once
 4. **To finish:** tap **Stop mirroring** in the app, or **Stop** on its notification
+
+The **Mirroring** tile does steps 1 and 4 without opening the app. Add it once in the Quick Settings editor, then tap it to start (Android still asks for the screen capture permission) and tap it again to stop.
 
 Two switches on the Connect screen turn off the scan at launch and the once-per-launch check with PyPI for a newer version.
 
