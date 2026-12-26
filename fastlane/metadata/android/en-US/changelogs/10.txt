@@ -1,0 +1,3 @@
+- Quick Settings tile that starts and stops mirroring without opening the app
+- Your own certificate: import a PKCS#12 file in Settings, and browsers that trust your certificate authority connect without a warning
+- Settings shows which certificate is served and warns when it is expired or names no address
